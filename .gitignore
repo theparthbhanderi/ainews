@@ -1,0 +1,31 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+venv/
+.env
+
+# === FAISS Index ===
+vector_db/*.index
+vector_db/*.pkl
+
+# === Node / Frontend ===
+node_modules/
+frontend/dist/
+frontend/.env
+*.local
+
+# === IDE ===
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# === Logs ===
+*.log

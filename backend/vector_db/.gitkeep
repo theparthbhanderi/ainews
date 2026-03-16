@@ -1,0 +1,2 @@
+# This directory stores the FAISS vector database index files.
+# It is auto-created and managed by the vector_store service.
