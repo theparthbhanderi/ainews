@@ -54,7 +54,8 @@ class FactCheckResponse(BaseModel):
         evidence: List of evidence sources used in the analysis.
     """
 
-    claim: str = Field(..., description="The original claim.")
+    original_claim: str = Field(..., description="The original messy claim entered by the user.")
+    corrected_claim: str = Field(..., description="The automatically corrected claim.")
     verdict: str = Field(
         ...,
         description="Verdict: TRUE, FALSE, or UNVERIFIED.",

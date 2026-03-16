@@ -6,6 +6,7 @@ class FactCheckRecord(Base):
     __tablename__ = "fact_checks"
 
     id = Column(Integer, primary_key=True, index=True)
+    original_claim = Column(Text, index=True, nullable=True)
     claim = Column(Text, index=True, nullable=False)
     verdict = Column(String, index=True, nullable=False)
     confidence = Column(Float, nullable=False)

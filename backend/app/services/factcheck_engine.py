@@ -7,6 +7,7 @@ from app.services.evidence_summarizer import summarize_article
 from app.services.evidence_consensus import analyze_evidence_consensus
 from app.services.llm_analyzer import analyze_claim_with_llm
 from app.services.confidence_engine import calculate_confidence
+from app.services.spell_corrector import correct_claim_text
 from app.database import SessionLocal
 from app.services.history_service import save_fact_check, search_fact_checks
 
@@ -30,8 +31,9 @@ def run_fact_check_pipeline(claim: str) -> dict:
     """
     logger.info(f"🚀 Starting fact-check pipeline for: '{claim}'")
 
-    # ── Step 0: Normalize & Historic Match ─────────────────────────
-    norm_claim = normalize_claim(claim)
+    # ── Step 0: Spell Correction & Normalization ────────────────────
+    corrected_claim = correct_claim_text(claim)
+    norm_claim = normalize_claim(corrected_claim)
     logger.info(f"🧼 Normalized claim to: '{norm_claim}'")
     
     db = SessionLocal()
@@ -42,7 +44,8 @@ def run_fact_check_pipeline(claim: str) -> dict:
             if difflib.SequenceMatcher(None, norm_claim.lower(), pc.claim.lower()).ratio() > 0.85:
                 logger.info("⚡ FAST PATH: Found similar historic fact-check. Returning cached DB row.")
                 return {
-                    "claim": claim,
+                    "original_claim": claim,
+                    "corrected_claim": corrected_claim,
                     "normalized_claim": norm_claim,
                     "verdict": pc.verdict,
                     "confidence": pc.confidence,
@@ -60,7 +63,8 @@ def run_fact_check_pipeline(claim: str) -> dict:
     if not articles:
         logger.warning("No articles found — returning UNVERIFIED.")
         return {
-            "claim": claim,
+            "original_claim": claim,
+            "corrected_claim": corrected_claim,
             "normalized_claim": norm_claim,
             "verdict": "UNVERIFIED",
             "confidence": 0.3,
@@ -109,7 +113,8 @@ def run_fact_check_pipeline(claim: str) -> dict:
         
         # We can still proceed to save this to history as an Unverified dispute.
         dispute_result = {
-            "claim": claim,
+            "original_claim": claim,
+            "corrected_claim": corrected_claim,
             "normalized_claim": norm_claim,
             "verdict": "UNVERIFIED",
             "confidence": 0.3,
@@ -141,7 +146,8 @@ def run_fact_check_pipeline(claim: str) -> dict:
 
     # ── Step 6: Build final response ──────────────────────────────
     result = {
-        "claim": claim,
+        "original_claim": claim,
+        "corrected_claim": corrected_claim,
         "normalized_claim": norm_claim,
         "verdict": llm_result["verdict"],
         "confidence": confidence_result["final_confidence"],
@@ -172,7 +178,8 @@ def _save_to_db(result: dict):
         # Save original claim so user dashboard mapping is identical
         save_fact_check(
             db=db,
-            claim=result["claim"],
+            original_claim=result["original_claim"],
+            claim=result["corrected_claim"],
             verdict=result["verdict"],
             confidence=result["confidence"],
             explanation=result["explanation"],

@@ -89,7 +89,18 @@ export default function HistoryPanel() {
                 className="history-card-header"
                 onClick={() => toggleExpand(record.id)}
               >
-                <h3 className="history-claim">"{record.claim}"</h3>
+                <h3 className="history-claim">
+                  {record.original_claim && record.original_claim !== record.claim ? (
+                    <>
+                      <span style={{ textDecoration: "line-through", color: "#888", fontSize: "0.75em", display: "block", marginBottom: "4px" }}>
+                        "{record.original_claim}"
+                      </span>
+                      "{record.claim}"
+                    </>
+                  ) : (
+                    `"${record.claim}"`
+                  )}
+                </h3>
                 <div className="history-meta">
                   <span 
                     className="history-verdict"

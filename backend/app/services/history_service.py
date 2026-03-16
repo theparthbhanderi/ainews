@@ -5,10 +5,11 @@ from app.models.factcheck_record import FactCheckRecord
 
 logger = logging.getLogger(__name__)
 
-def save_fact_check(db: Session, claim: str, verdict: str, confidence: float, explanation: str, evidence: List[Dict[str, Any]]) -> FactCheckRecord:
+def save_fact_check(db: Session, original_claim: str, claim: str, verdict: str, confidence: float, explanation: str, evidence: List[Dict[str, Any]]) -> FactCheckRecord:
     """Save a new fact-check result to the database."""
     try:
         new_record = FactCheckRecord(
+            original_claim=original_claim,
             claim=claim,
             verdict=verdict,
             confidence=confidence,

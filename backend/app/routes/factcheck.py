@@ -55,7 +55,8 @@ async def fact_check(request: FactCheckRequest):
         # ── Build response ─────────────────────────────────────────
         breakdown = result.get("confidence_breakdown", {})
         response = FactCheckResponse(
-            claim=result["claim"],
+            original_claim=result["original_claim"],
+            corrected_claim=result["corrected_claim"],
             verdict=result["verdict"],
             confidence=result["confidence"],
             confidence_breakdown=ConfidenceBreakdown(

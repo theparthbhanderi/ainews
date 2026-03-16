@@ -11,7 +11,16 @@ export default function FalseClaims({ data }) {
         <li key={index} className="stats-item false-item">
           <div className="stats-rank danger">{index + 1}</div>
           <div className="stats-content">
-            <span className="stats-claim">"{item.claim}"</span>
+            <span className="stats-claim">
+              {item.original_claim && item.original_claim !== item.claim ? (
+                <>
+                  <span style={{ textDecoration: "line-through", color: "#888", marginRight: "8px" }}>"{item.original_claim}"</span>
+                  "{item.claim}"
+                </>
+              ) : (
+                `"${item.claim}"`
+              )}
+            </span>
             <span className="stats-count">{item.count} check{item.count > 1 ? 's' : ''}</span>
           </div>
         </li>
