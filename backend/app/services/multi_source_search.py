@@ -2,10 +2,112 @@ import logging
 import requests
 import urllib.parse
 import xml.etree.ElementTree as ET
+import wikipedia
+import concurrent.futures
 from app.config import settings
 from app.services.source_credibility import get_source_credibility
 
 logger = logging.getLogger(__name__)
+
+def search_google_fact_check(query: str, limit: int = 3) -> list[dict]:
+    """Search Google Fact Check Tools API for verified claims."""
+    if not settings.GOOGLE_FACT_CHECK_API_KEY:
+        return []
+    url = f"https://factchecktools.googleapis.com/v1alpha1/claims:search?query={urllib.parse.quote(query)}&key={settings.GOOGLE_FACT_CHECK_API_KEY}"
+    try:
+        resp = requests.get(url, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+        results = []
+        for claim in data.get("claims", [])[:limit]:
+            claim_review = claim.get("claimReview", [{}])[0]
+            results.append({
+                "title": claim.get("text", ""),
+                "url": claim_review.get("url", ""),
+                "source": claim_review.get("publisher", {}).get("name", "Google Fact Check API"),
+                "description": f"Verdict: {claim_review.get('textualRating', 'Unknown')}"
+            })
+        return results
+    except Exception as e:
+        logger.error(f"Google Fact Check API failed: {e}")
+        return []
+
+def search_gnews(query: str, limit: int = 5) -> list[dict]:
+    """Search GNews API."""
+    if not settings.GNEWS_API_KEY:
+        return []
+    url = f"https://gnews.io/api/v4/search?q={urllib.parse.quote(query)}&lang=en&max={limit}&apikey={settings.GNEWS_API_KEY}"
+    try:
+        resp = requests.get(url, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+        results = []
+        for a in data.get("articles", []):
+            results.append({
+                "title": a.get("title", ""),
+                "url": a.get("url", ""),
+                "source": a.get("source", {}).get("name", "GNews API"),
+                "description": a.get("description", "")
+            })
+        return results
+    except Exception as e:
+        logger.error(f"GNews API failed: {e}")
+        return []
+
+def search_newsdata(query: str, limit: int = 5) -> list[dict]:
+    """Search NewsData.io API."""
+    if not settings.NEWSDATA_API_KEY:
+        return []
+        
+    # Remove question marks or complex chars that might break strict APIs
+    clean_query = query.replace("?", "").replace("!", "")
+    
+    url = f"https://newsdata.io/api/1/news?apikey={settings.NEWSDATA_API_KEY}&q={urllib.parse.quote(clean_query)}&language=en"
+    try:
+        resp = requests.get(url, timeout=10)
+        resp.raise_for_status()
+        data = resp.json()
+        results = []
+        for a in data.get("results", [])[:limit]:
+            results.append({
+                "title": a.get("title", ""),
+                "url": a.get("link", ""),
+                "source": str(a.get("source_id", "NewsData")).capitalize(),
+                "description": a.get("description", "")
+            })
+        return results
+    except Exception as e:
+        logger.error(f"NewsData API failed: {e}")
+        return []
+
+def search_tavily(query: str, limit: int = 5) -> list[dict]:
+    """Search Tavily AI Web Search API."""
+    if not settings.TAVILY_API_KEY:
+        return []
+    url = "https://api.tavily.com/search"
+    payload = {
+        "api_key": settings.TAVILY_API_KEY,
+        "query": query,
+        "search_depth": "advanced",
+        "include_answer": False,
+        "max_results": limit
+    }
+    try:
+        resp = requests.post(url, json=payload, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+        results = []
+        for r in data.get("results", []):
+            results.append({
+                "title": r.get("title", ""),
+                "url": r.get("url", ""),
+                "source": "Tavily Search API",
+                "description": r.get("content", "")
+            })
+        return results
+    except Exception as e:
+        logger.error(f"Tavily API failed: {e}")
+        return []
 
 def search_newsapi(query: str, limit: int = 5) -> list[dict]:
     """Search NewsAPI for generic news."""
@@ -81,19 +183,76 @@ def search_factcheck_sites(query: str, limit: int = 3) -> list[dict]:
     
     return search_google_news(advanced_query, limit=limit)
 
-def multi_source_search(query: str) -> list[dict]:
+def search_wikipedia(query: str, limit: int = 2) -> list[dict]:
+    """Fallback search using Wikipedia for background knowledge when news APIs fail."""
+    try:
+        logger.info(f"📚 Searching Wikipedia fallback for: '{query}'")
+        search_results = wikipedia.search(query, results=limit)
+        results = []
+        for title in search_results:
+            try:
+                page = wikipedia.page(title, auto_suggest=False)
+                results.append({
+                    "title": page.title,
+                    "url": page.url,
+                    "source": "Wikipedia",
+                    "description": page.summary[:500] + "..." if len(page.summary) > 500 else page.summary
+                })
+            except wikipedia.exceptions.DisambiguationError as e:
+                # Just take the first disambiguation option if necessary
+                if e.options:
+                    page = wikipedia.page(e.options[0], auto_suggest=False)
+                    results.append({
+                        "title": page.title,
+                        "url": page.url,
+                        "source": "Wikipedia",
+                        "description": page.summary[:500] + "..." if len(page.summary) > 500 else page.summary
+                    })
+            except Exception as e:
+                logger.warning(f"Failed to fetch wikipedia page {title}: {e}")
+                continue
+        return results
+    except Exception as e:
+        logger.error(f"Wikipedia search failed: {e}")
+        return []
+
+def multi_source_search(queries: list[str]) -> list[dict]:
     """
-    Search multiple sources, combine results, remove duplicates, 
-    and rank by credibility.
+    Search multiple sources concurrently across multiple expanded queries, 
+    combine results, remove duplicates, and rank by credibility.
     """
-    logger.info(f"🌐 Running multi-source search for: '{query}'")
+    logger.info(f"🌐 Running parallel multi-source search for {len(queries)} queries...")
     
-    newsapi_results = search_newsapi(query, limit=5)
-    gn_results = search_google_news(query, limit=5)
-    fc_results = search_factcheck_sites(query, limit=3)
+    all_results = []
     
-    all_results = newsapi_results + gn_results + fc_results
+    # Define mapping of search functions
+    search_funcs = [
+        search_newsapi,
+        search_google_news,
+        search_factcheck_sites,
+        search_google_fact_check,
+        search_gnews,
+        search_newsdata,
+        search_tavily
+    ]
     
+    # We will execute each API for each query concurrently
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
+        future_to_search = {}
+        for query in queries:
+            for func in search_funcs:
+                future = executor.submit(func, query, 3) # Limit to top 3 per API per query
+                future_to_search[future] = (func.__name__, query)
+                
+        for future in concurrent.futures.as_completed(future_to_search):
+            func_name, query_used = future_to_search[future]
+            try:
+                data = future.result()
+                if data:
+                    all_results.extend(data)
+            except Exception as e:
+                logger.error(f"Execution failed for {func_name} on '{query_used}': {e}")
+
     # Deduplicate by URL
     unique_urls = set()
     deduped_results = []
@@ -113,7 +272,17 @@ def multi_source_search(query: str) -> list[dict]:
     # Sort by credibility score (descending)
     deduped_results.sort(key=lambda x: x["credibility_score"], reverse=True)
     
-    # Return top 8 most credible and relevant articles
-    final_results = deduped_results[:8]
-    logger.info(f"✅ Compiled {len(final_results)} unique articles from multiple sources.")
+    # Return top 10 most credible and relevant articles across all queries
+    final_results = deduped_results[:10]
+    
+    # --- FALLBACK LAYER: WIKIPEDIA ---
+    if not final_results and queries:
+        fallback_query = queries[0]
+        logger.warning(f"⚠️ No news articles found. Falling back to Wikipedia for: '{fallback_query}'")
+        wiki_results = search_wikipedia(fallback_query, limit=3)
+        for item in wiki_results:
+            item["credibility_score"] = get_source_credibility(item["source"], item["url"])
+            final_results.append(item)
+            
+    logger.info(f"✅ Compiled {len(final_results)} unique articles from parallel multi-source search.")
     return final_results

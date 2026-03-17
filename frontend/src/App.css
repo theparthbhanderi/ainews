@@ -4,6 +4,28 @@
   flex-direction: column;
 }
 
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 80px);
+}
+
+@media (max-width: 768px) {
+  .desktop-only {
+    display: none !important;
+  }
+  .nav-container {
+    padding: 0 var(--spacing-4);
+  }
+  .main-content {
+    padding: var(--spacing-6) var(--spacing-4);
+  }
+}
+
+@media (min-width: 769px) {
+  .mobile-only {
+    display: none !important;
+  }
+}
+
 .main-nav {
   position: sticky;
   top: 0;
@@ -12,20 +34,21 @@
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   border-bottom: 0.5px solid var(--border);
-  padding: 12px 0;
+  height: 64px;
+  display: flex;
+  align-items: center;
   transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
-@media (prefers-color-scheme: dark) {
-  .main-nav {
-    background: rgba(28, 28, 30, 0.75);
-  }
+.dark .main-nav {
+  background: rgba(28, 28, 30, 0.90);
 }
 
 .nav-container {
-  max-width: 800px;
+  max-width: 1200px;
+  width: 100%;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 var(--spacing-6);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -39,9 +62,16 @@
   letter-spacing: -0.4px;
 }
 
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+}
+
 .nav-links {
   display: flex;
-  gap: 8px;
+  gap: var(--spacing-5);
+  margin-left: var(--spacing-7);
 }
 
 .nav-links a {
@@ -49,8 +79,11 @@
   text-decoration: none;
   font-weight: 500;
   font-size: 1rem;
-  padding: 6px 12px;
-  border-radius: 12px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 10px;
   transition: background-color 0.2s, opacity 0.2s;
   letter-spacing: -0.2px;
 }
@@ -69,8 +102,115 @@
 
 .main-content {
   flex: 1;
-  max-width: 800px;
+  max-width: 1200px;
   margin: 0 auto;
   width: 100%;
-  padding: 24px 20px;
+  padding: var(--spacing-7) var(--spacing-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ── Theme Toggle Button ── */
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(118, 118, 128, 0.12);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 0.2s;
+  flex-shrink: 0;
+}
+
+.theme-toggle:hover {
+  background: rgba(118, 118, 128, 0.2);
+}
+
+.dark .theme-toggle {
+  background: rgba(118, 118, 128, 0.24);
+}
+
+/* ── Mobile Header ── */
+.mobile-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 0.5px solid var(--border);
+}
+
+.dark .mobile-header {
+  background: rgba(28, 28, 30, 0.90);
+}
+
+.mobile-header h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text-primary);
+  letter-spacing: -0.4px;
+}
+
+/* ── Mobile Bottom Navigation ── */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 0.5px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom, 20px);
+}
+
+.dark .bottom-nav {
+  background: rgba(28, 28, 30, 0.90);
+}
+
+.bottom-nav-container {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: 60px;
+  padding: 0 16px;
+}
+
+.bottom-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-decoration: none;
+  color: var(--text-secondary);
+  flex: 1;
+  height: 100%;
+  transition: color 0.2s;
+}
+
+.bottom-tab.active {
+  color: var(--accent);
+}
+
+.tab-icon {
+  margin-bottom: 2px;
+}
+
+.tab-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
 }

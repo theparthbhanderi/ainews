@@ -1,50 +1,50 @@
 import logging
 import difflib
 from app.services.claim_normalizer import normalize_claim
-from app.services.multi_source_search import multi_source_search
-from app.services.evidence_retriever import retrieve_relevant_evidence
-from app.services.evidence_summarizer import summarize_article
-from app.services.evidence_consensus import analyze_evidence_consensus
-from app.services.llm_analyzer import analyze_claim_with_llm
-from app.services.confidence_engine import calculate_confidence
 from app.services.spell_corrector import correct_claim_text
 from app.database import SessionLocal
 from app.services.history_service import save_fact_check, search_fact_checks
 
+# Multi-LLM Agents
+from app.services.claim_extractor import extract_primary_claims
+from app.services.query_expander import generate_search_queries
+from app.services.evidence_retriever import retrieve_relevant_evidence
+from app.services.evidence_analyst import extract_facts_from_evidence
+from app.services.factcheck_judge import generate_verdict_from_dossier
+from app.services.validation_agent import validate_reasoning_logic
+from app.services.confidence_engine import calculate_confidence
+from app.services.evidence_consensus import analyze_evidence_consensus
+
 logger = logging.getLogger(__name__)
 
-def run_fact_check_pipeline(claim: str) -> dict:
+def run_fact_check_pipeline(raw_input: str) -> dict:
     """
-    Run the complete, optimized fact-checking pipeline.
+    Run the complete Multi-LLM fact-checking pipeline.
 
-    Pipeline:
-        Claim Normalization -> Historic Fast Path Check -> 
-        Multi-Source Search -> Retrieve Relevant -> Summarize Evidence -> 
-        Consensus Check -> LLM Strict Analysis -> 
-        Multi-Signal Confidence Scoring -> Result
-
-    Args:
-        claim: The raw user news claim to fact-check.
-
-    Returns:
-        Structured fact-check dictionary payload.
+    Flow:
+    Input -> LLM Claim Extractor -> LLM Query Expander -> Parallel Search APIs -> 
+    LLM Evidence Analyst -> LLM Fact-Check Judge -> LLM Validator -> Confidence Engine -> Output
     """
-    logger.info(f"🚀 Starting fact-check pipeline for: '{claim}'")
+    logger.info(f"🚀 Starting Multi-LLM pipeline for input: '{raw_input}'")
 
-    # ── Step 0: Spell Correction & Normalization ────────────────────
-    corrected_claim = correct_claim_text(claim)
-    norm_claim = normalize_claim(corrected_claim)
-    logger.info(f"🧼 Normalized claim to: '{norm_claim}'")
+    # ── Step 0: Input Pre-processing & Claim Extraction (LLM 1) ──
+    claims = extract_primary_claims(raw_input)
     
+    # We will process the primary extracted claim. 
+    primary_claim = claims[0] if claims else raw_input
+    corrected_claim = correct_claim_text(primary_claim)
+    norm_claim = normalize_claim(corrected_claim)
+    logger.info(f"🧼 Target normalized claim: '{norm_claim}'")
+    
+    # DB Check for fast path
     db = SessionLocal()
     try:
         past_checks = search_fact_checks(db, norm_claim, limit=5)
         for pc in past_checks:
-            # Check for high string similarity (IMPROVEMENT 8)
             if difflib.SequenceMatcher(None, norm_claim.lower(), pc.claim.lower()).ratio() > 0.85:
-                logger.info("⚡ FAST PATH: Found similar historic fact-check. Returning cached DB row.")
+                logger.info("⚡ FAST PATH: Found similar historic fact-check in DB.")
                 return {
-                    "original_claim": claim,
+                    "original_claim": raw_input,
                     "corrected_claim": corrected_claim,
                     "normalized_claim": norm_claim,
                     "verdict": pc.verdict,
@@ -56,100 +56,72 @@ def run_fact_check_pipeline(claim: str) -> dict:
     finally:
         db.close()
 
-    # ── Step 1: Collect Evidence Articles ──────────────────────────
-    logger.info("📰 Step 1: Collecting evidence articles via Multi-Source...")
-    articles = multi_source_search(norm_claim)
+    # ── Step 1: Query Expansion (LLM 2) ──────────────────────────
+    logger.info("🔍 Step 1: Generating search queries via LLM...")
+    expanded_queries = generate_search_queries(norm_claim)
+    if not expanded_queries:
+        expanded_queries = [norm_claim]
 
-    if not articles:
-        logger.warning("No articles found — returning UNVERIFIED.")
-        return {
-            "original_claim": claim,
-            "corrected_claim": corrected_claim,
-            "normalized_claim": norm_claim,
-            "verdict": "UNVERIFIED",
-            "confidence": 0.3,
-            "confidence_breakdown": {
-                "llm_confidence": 0.0,
-                "avg_similarity": 0.0,
-                "avg_source_score": 0.0,
-                "agreement_score": 0.0
-            },
-            "explanation": "No relevant news articles could be found across trusted multi-source endpoints to verify this claim.",
-            "evidence": [],
-        }
+    # ── Step 2: RAG Retrieval (Parallel Live Search) ─────────────
+    logger.info("📰 Step 2: RAG Retrieval via Parallel Search APIs...")
+    retrieval = retrieve_relevant_evidence(norm_claim, expanded_queries, top_k=5)
+    relevant_articles = retrieval.get("relevant_articles", [])
 
-    # ── Step 2: Retrieve Top-K & Summarize ────────────────────────
-    logger.info(f"🔍 Step 2: Retrieving semantic matches from {len(articles)} articles...")
-    retrieval = retrieve_relevant_evidence(norm_claim, articles, top_k=3)
-    relevant = retrieval.get("relevant_articles", [])
-
-    if not relevant:
-        logger.warning("Vector search returned no results — falling back to top ranked sources.")
-        relevant = articles[:3]
-
-    logger.info(f"📝 Step 2.5: Summarizing {len(relevant)} evidence articles...")
-    summarized_evidence = []
-    for art in relevant:
-        # Use existing 'text' if run across generic extractor, fallback to description. 
-        # Multi_source currently outputs description mostly, except if newspaper3k injected text.
-        text_content = art.get("text", art.get("description", ""))
-        summary_val = summarize_article(text_content, source=art.get("source", "Unknown"))
+    if not relevant_articles:
+        logger.warning("No relevant news articles found. Triggering Knowledge Graph Fallback...")
+        from app.services.knowledge_graph import fetch_knowledge_graph_fallback
+        fallback_results = fetch_knowledge_graph_fallback(norm_claim)
         
-        summarized_evidence.append({
-            "title": art.get("title", ""),
-            "url": art.get("url", ""),
-            "source": art.get("source", ""),
-            "score": art.get("score", 0.0),
-            "text": summary_val,  # Repackaging text variable with summary for downstream LLM analyzer
-            "content": summary_val # Maintaining naming flexibility
-        })
+        if fallback_results:
+            logger.info("Found fallback facts from Knowledge Graph.")
+            relevant_articles = fallback_results
+        else:
+            return _build_unverified_response(raw_input, corrected_claim, norm_claim)
 
-    # ── Step 3: Consensus Analysis ────────────────────────────────
-    logger.info("⚖️ Step 3: Analyzing evidence consensus...")
-    consensus_status, agreement_score = analyze_evidence_consensus(norm_claim, summarized_evidence)
+    # ── Step 3: Evidence Analyst (LLM 3) ─────────────────────────
+    logger.info("📝 Step 3: LLM Evidence Analyst extracting facts...")
+    fact_dossier = extract_facts_from_evidence(norm_claim, relevant_articles)
+
+    consensus_status, agreement_score = analyze_evidence_consensus(norm_claim, relevant_articles)
     
-    if consensus_status == "CONTRADICTION":
-        logger.warning("🚨 Explicit Contradiction detected. Overriding verdict to UNVERIFIED.")
-        
-        # We can still proceed to save this to history as an Unverified dispute.
-        dispute_result = {
-            "original_claim": claim,
-            "corrected_claim": corrected_claim,
-            "normalized_claim": norm_claim,
-            "verdict": "UNVERIFIED",
-            "confidence": 0.3,
-            "confidence_breakdown": {
-                "llm_confidence": 0.0,
-                "avg_similarity": 0.0,
-                "avg_source_score": 0.0,
-                "agreement_score": 0.0
-            },
-            "explanation": "Significant contradiction detected across extracted highly credible sources. The claim cannot be reliably resolved as True or False without further context.",
-            "evidence": summarized_evidence
-        }
-        
-        _save_to_db(dispute_result)
-        return dispute_result
+    if consensus_status == "CONTRADICTION" and not fact_dossier:
+        return _build_dispute_response(raw_input, corrected_claim, norm_claim, relevant_articles)
 
-    # ── Step 4: LLM analysis (RAG) ────────────────────────────────
-    logger.info(f"🤖 Step 4: Sending {len(summarized_evidence)} summaries to LLM...")
-    llm_result = analyze_claim_with_llm(norm_claim, summarized_evidence)
+    # ── Step 4: Fact-Check Judge (LLM 4) ─────────────────────────
+    logger.info("⚖️ Step 4: LLM Fact-Check Judge evaluating dossier...")
+    judge_result = generate_verdict_from_dossier(norm_claim, fact_dossier)
+    
+    verdict = judge_result["verdict"]
+    explanation = judge_result["explanation"]
+    llm_confidence = judge_result["confidence"]
 
-    # ── Step 5: Multi-signal confidence scoring ───────────────────
-    logger.info("📊 Step 5: Calculating multi-signal confidence...")
+    # ── Step 5: Validation Agent (LLM 5) ─────────────────────────
+    logger.info("🛡️ Step 5: Validation Agent verifying logic...")
+    is_logical = validate_reasoning_logic(verdict, explanation)
+    
+    if not is_logical:
+        logger.warning("Validation Failed! Attempting one retry of the Judge...")
+        # Self-correction loop: Ask judge to try again
+        judge_result_retry = generate_verdict_from_dossier(norm_claim, fact_dossier + "\n\nCRITICAL NOTE: Ensure your explanation strictly aligns with your verdict.")
+        verdict = judge_result_retry["verdict"]
+        explanation = judge_result_retry["explanation"] + " (Self-Corrected)"
+        llm_confidence = judge_result_retry["confidence"]
+
+    # ── Step 6: Multi-signal confidence scoring ───────────────────
+    logger.info("📊 Step 6: Calculating multi-signal confidence...")
     
     confidence_result = calculate_confidence(
-        llm_confidence=llm_result["confidence"],
-        evidence_list=summarized_evidence,
+        llm_confidence=llm_confidence,
+        evidence_list=relevant_articles,
         agreement_score=agreement_score
     )
 
-    # ── Step 6: Build final response ──────────────────────────────
+    # ── Step 7: Build final response ──────────────────────────────
     result = {
-        "original_claim": claim,
+        "original_claim": raw_input,
         "corrected_claim": corrected_claim,
         "normalized_claim": norm_claim,
-        "verdict": llm_result["verdict"],
+        "verdict": verdict,
         "confidence": confidence_result["final_confidence"],
         "confidence_breakdown": {
             "llm_confidence": confidence_result["llm_confidence"],
@@ -157,8 +129,8 @@ def run_fact_check_pipeline(claim: str) -> dict:
             "avg_source_score": confidence_result["avg_source_score"],
             "agreement_score": confidence_result["agreement_score"]
         },
-        "explanation": llm_result["explanation"],
-        "evidence": summarized_evidence,
+        "explanation": explanation,
+        "evidence": relevant_articles,
     }
 
     logger.info(
@@ -166,16 +138,49 @@ def run_fact_check_pipeline(claim: str) -> dict:
         f"({result['confidence']:.0%} confidence)"
     )
 
-    # ── Step 7: Save to database ──────────────────────────────────
     _save_to_db(result)
+    return result
 
+def _build_unverified_response(raw, corrected, norm):
+    return {
+        "original_claim": raw,
+        "corrected_claim": corrected,
+        "normalized_claim": norm,
+        "verdict": "UNVERIFIED",
+        "confidence": 0.3,
+        "confidence_breakdown": {
+            "llm_confidence": 0.0,
+            "avg_similarity": 0.0,
+            "avg_source_score": 0.0,
+            "agreement_score": 0.0
+        },
+        "explanation": "No relevant evidence could be found via live multi-source search to verify this claim.",
+        "evidence": [],
+    }
+
+def _build_dispute_response(raw, corrected, norm, evidence):
+    result = {
+        "original_claim": raw,
+        "corrected_claim": corrected,
+        "normalized_claim": norm,
+        "verdict": "UNVERIFIED",
+        "confidence": 0.3,
+        "confidence_breakdown": {
+            "llm_confidence": 0.0,
+            "avg_similarity": 0.0,
+            "avg_source_score": 0.0,
+            "agreement_score": 0.0
+        },
+        "explanation": "Significant contradiction detected across extracted highly credible sources. The claim cannot be reliably resolved as True or False without further context.",
+        "evidence": evidence
+    }
+    _save_to_db(result)
     return result
 
 def _save_to_db(result: dict):
     logger.info("💾 Saving result to history database...")
     db = SessionLocal()
     try:
-        # Save original claim so user dashboard mapping is identical
         save_fact_check(
             db=db,
             original_claim=result["original_claim"],

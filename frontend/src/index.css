@@ -24,6 +24,15 @@
   --danger: #FF3B30; /* iOS Red */
   --success: #34C759; /* iOS Green */
   --warning: #FF9500; /* iOS Orange */
+  /* iOS Spacing Scale */
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+  --spacing-7: 32px;
+  --spacing-8: 40px;
   
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Helvetica Neue", sans-serif;
   font-size: 16px;
@@ -36,26 +45,25 @@
   text-rendering: optimizeLegibility;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000000;
-    --surface: #1C1C1E; /* iOS Grouped Dark Background */
-    --border: rgba(84, 84, 88, 0.65);
-    --text-primary: #FFFFFF;
-    --text-secondary: #EBEBF5;
-    --text-muted: #8E8E93;
-    --accent: #0A84FF; /* iOS Blue for Dark Mode */
-    --accent-light: #64D2FF;
-    --accent-hover: #0060cc;
-    --danger: #FF453A;
-    --success: #30D158;
-    --warning: #FF9F0A;
-  }
+.dark {
+  --bg: #000000;
+  --surface: #1C1C1E; /* iOS Grouped Dark Background */
+  --border: rgba(84, 84, 88, 0.65);
+  --text-primary: #FFFFFF;
+  --text-secondary: #EBEBF5;
+  --text-muted: #8E8E93;
+  --accent: #0A84FF; /* iOS Blue for Dark Mode */
+  --accent-light: #64D2FF;
+  --accent-hover: #0060cc;
+  --danger: #FF453A;
+  --success: #30D158;
+  --warning: #FF9F0A;
 }
 
 body {
   min-height: 100vh;
   background: var(--bg);
+  color: var(--text-primary);
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 

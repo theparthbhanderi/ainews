@@ -1,0 +1,72 @@
+.lang-toggle-container {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  background: rgba(118, 118, 128, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 2px;
+  border-radius: 999px;
+  width: max-content;
+  position: relative;
+}
+
+body[data-theme="dark"] .lang-toggle-container {
+  background: rgba(0, 0, 0, 0.2);
+  border-color: rgba(255, 255, 255, 0.05);
+}
+
+.lang-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 0 var(--spacing-3);
+  height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  transition: color 0.2s ease;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+}
+
+.lang-btn:hover:not(.disabled) {
+  color: var(--text-primary);
+}
+
+.lang-btn.active {
+  color: var(--bg);
+  font-weight: 600;
+}
+
+/* The animated sliding background */
+.lang-active-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--text-primary);
+  border-radius: 999px;
+  z-index: -1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+body[data-theme="dark"] .lang-btn.active {
+  color: var(--bg);
+}
+
+body[data-theme="dark"] .lang-active-bg {
+  background: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.lang-toggle-container.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}

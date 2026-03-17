@@ -1,17 +1,17 @@
 .history-panel {
   width: 100%;
   max-width: 860px;
-  margin: 40px auto;
-  padding: 0 20px;
+  margin: var(--spacing-8) auto;
+  padding: 0 var(--spacing-5);
 }
 
 .history-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: var(--spacing-7);
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--spacing-4);
 }
 
 .history-header h2 {
@@ -24,11 +24,11 @@
 
 .history-search {
   display: flex;
-  gap: 12px;
+  gap: 16px;
 }
 
 .history-search input {
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-radius: 12px;
   border: none;
   background: rgba(118, 118, 128, 0.12);
@@ -39,10 +39,8 @@
   letter-spacing: -0.2px;
 }
 
-@media (prefers-color-scheme: dark) {
-  .history-search input {
-    background: rgba(118, 118, 128, 0.24);
-  }
+.dark .history-search input {
+  background: rgba(118, 118, 128, 0.24);
 }
 
 .history-search input:focus {
@@ -52,7 +50,7 @@
 }
 
 .history-search button {
-  padding: 10px 16px;
+  padding: 12px 24px;
   border-radius: 12px;
   background-color: var(--surface);
   color: var(--accent);
@@ -70,16 +68,20 @@
 .history-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .history-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
-  transition: transform 0.2s, background-color 0.2s;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.2s;
+}
+
+.history-card:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
 .history-card:active {
@@ -87,22 +89,25 @@
 }
 
 .history-card-header {
-  padding: 20px 24px;
+  padding: 14px;
   cursor: pointer;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--spacing-4);
 }
 
 .history-claim {
-  font-size: 1.15rem;
+  font-size: 1rem;
   font-weight: 500;
   margin: 0;
   color: var(--text-primary);
   line-height: 1.4;
   flex: 1;
   letter-spacing: -0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .history-meta {
@@ -123,10 +128,8 @@
   letter-spacing: 0.02em;
 }
 
-@media (prefers-color-scheme: dark) {
-  .history-verdict {
-    background: rgba(255, 255, 255, 0.05);
-  }
+.dark .history-verdict {
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .history-date {
@@ -137,8 +140,8 @@
 .history-card-body {
   padding: 0 24px 24px;
   border-top: 0.5px solid var(--border);
-  margin-top: 4px;
-  padding-top: 20px;
+  margin-top: 0;
+  padding-top: 24px;
 }
 
 .history-explanation h4, .history-evidence h4 {
@@ -190,9 +193,13 @@
   letter-spacing: -0.2px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .history-card-header {
     flex-direction: column;
+    padding: 14px;
+  }
+  .history-card-body {
+    padding: 0 14px 14px;
   }
   .history-meta {
     align-items: flex-start;
@@ -205,6 +212,9 @@
   }
   .history-search input {
     flex: 1;
+  }
+  .history-claim {
+    white-space: normal;
   }
 }
 
